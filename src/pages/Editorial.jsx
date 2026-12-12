@@ -56,7 +56,7 @@ export function EditorialHome() {
           </Link>
         </h1></div>
         <p className="degree">Computer Engineering @ TMU</p>
-        <p>I like building useful software, exploring AI, and making things of my own. Away from the screen, you&rsquo;ll find me making music, traveling, or getting a workout in.</p>
+        <p>I'm a Computer Engineering student at Toronto Metropolitan University who enjoys building useful software, solving challenging problems, and turning ideas into real products.</p>
       </section>
       <IndexSection heading="Experience" items={Object.entries(companySlugs)} more="All experience" to="/experience"/>
       <IndexSection heading="Projects" items={featured} more="More Projects" to="/more-projects"/>
