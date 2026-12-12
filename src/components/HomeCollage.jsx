@@ -24,6 +24,25 @@ const roaming = {
   12: [95, 27, 9], 14: [5, 9, 8], 16: [93, 87, -9],
 };
 
+// Five small stacks keep the portrait in the middle of a shallow phone layout.
+const stripStacks = [
+  [1, 5, 8, 14], [3, 2, 10, 18], [0, 6, 11, 17],
+  [7, 9, 12, 19], [4, 13, 15, 16],
+];
+
+function stripPosition(index, size) {
+  const column = stripStacks.findIndex(stack => stack.includes(index));
+  const depth = stripStacks[column].indexOf(index);
+  const [, , , , ratio] = placements[index];
+  const tilt = [-10, 6, -4, 9, -6][column] + depth * 3;
+  const width = Math.min(size.width * (size.width < 200 ? .37 : .235), size.height * .65);
+  const spacing = Math.min((size.width - width * 1.2) / 4, width * .89);
+  const cx = size.width / 2 + (column - 2) * spacing;
+  const cy = size.height * (column % 2 ? .55 : .47);
+  const scale = width * (index === 0 ? 1.08 : 1 - depth * .05) / 100;
+  return new DOMMatrix().translate(cx, cy).rotate(tilt).scale(scale).translate(-50, -50 * ratio).toString();
+}
+
 function printPosition(index, size, bounds) {
   const [x, y, tilt, width, ratio] = placements[index];
   const free = window.innerWidth >= 1000 && roaming[index];
@@ -39,6 +58,7 @@ function setDriftBounds(tile, frame, drift, canvas) {
   const bounds = canvas.getBoundingClientRect();
   const wide = tile.classList.contains('contact-tile--roaming');
   const area = wide ? {left:0,top:0,right:window.innerWidth,bottom:window.innerHeight} : bounds;
+  const inset = Math.min(12, bounds.height * .055);
   const desiredX = parseFloat(drift.style.getPropertyValue('--drift-x'));
   const desiredY = parseFloat(drift.style.getPropertyValue('--drift-y'));
   const fit = (x,y) => {
@@ -48,8 +68,8 @@ function setDriftBounds(tile, frame, drift, canvas) {
     const right = Math.max(...corners.map(point=>point.x))+bounds.left;
     const top = Math.min(...corners.map(point=>point.y))+bounds.top;
     const bottom = Math.max(...corners.map(point=>point.y))+bounds.top;
-    const dx = left<area.left+12 ? area.left+12-left : right>area.right-12 ? area.right-12-right : 0;
-    const dy = top<area.top+12 ? area.top+12-top : bottom>area.bottom-12 ? area.bottom-12-bottom : 0;
+    const dx = left<area.left+inset ? area.left+inset-left : right>area.right-inset ? area.right-inset-right : 0;
+    const dy = top<area.top+inset ? area.top+inset-top : bottom>area.bottom-inset ? area.bottom-inset-bottom : 0;
     return [x+inverse.a*dx+inverse.c*dy,y+inverse.b*dx+inverse.d*dy];
   };
   for (const [name,point] of [['start',fit(0,0)],['from',fit(-desiredX*.65,-desiredY*.65)],['to',fit(desiredX,desiredY)]]) {
@@ -88,12 +108,13 @@ export default function HomeCollage() {
     previousSize.current = size;
     if (resized) manualTransforms.current = {};
     const compact = assembled || reduced;
-    const cols = Math.ceil(Math.sqrt(photos.length));
+    const strip = window.innerWidth < 1000 && (size.width > size.height * 1.75 || size.height < 120);
+    const cols = strip && size.width > 200 ? Math.ceil(photos.length / 2) : Math.ceil(Math.sqrt(photos.length));
     const rows = Math.ceil(photos.length / cols);
-    const sheet = Math.min(size.width * .64, size.height * 1.06);
+    const sheet = strip ? Math.min(size.width, size.height * cols / rows) : Math.min(size.width * .64, size.height * 1.06);
     const bounds = board.current.getBoundingClientRect();
     const cell = sheet / cols;
-    const gap = Math.max(3,size.width * .007);
+    const gap = strip ? 2 : Math.max(3,size.width * .007);
     const waveCount = cols + rows - 2;
     const timer = setTimeout(() => setReady(compact),reduced ? 0 : compact ? assemblyDuration + waveCount * waveDelay : 0);
     if (!compact) setReady(false);
@@ -102,7 +123,7 @@ export default function HomeCollage() {
       const col = index % cols, row = Math.floor(index / cols);
       const transform = compact
         ? `translate3d(${(size.width-sheet)/2+col*cell}px,${(size.height-rows*cell)/2+row*cell}px,0) rotate(0deg) scale(${(cell-gap)/100})`
-        : manualTransforms.current[index] || printPosition(index, size, bounds);
+        : strip ? stripPosition(index, size) : manualTransforms.current[index] || printPosition(index, size, bounds);
       const frameSize = {width:'100px',height:compact ? '100px' : placements[index][4] * 100 + 'px'};
       const drift = tile.querySelector('.contact-drift');
       const frame = tile.querySelector('.contact-frame');
@@ -238,7 +259,7 @@ export default function HomeCollage() {
       <span className="touch-caption">{assembled||reduced?"Tap the contact sheet to explore":"Tap to arrange the photographs"}</span>
       <button onClick={()=>setPaused(value=>!value)} aria-pressed={paused}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d={paused?'M4 2 14 8 4 14Z':'M4 2h2.6v12H4zM10 2h2.6v12H10z'}/></svg>
-        {paused?'Resume motion':'Pause motion'}
+        <span>{paused?'Resume motion':'Pause motion'}</span>
       </button>
     </div>
   </div>;

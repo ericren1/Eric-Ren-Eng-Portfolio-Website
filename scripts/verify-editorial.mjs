@@ -108,12 +108,22 @@ try{
  await c.wait('!!document.querySelector(".is-ready")');
  check('Reduced motion uses an organized static sheet',await c.evaluate('getComputedStyle(document.querySelector(".contact-drift")).animationName==="none"'));
  await c.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
- await c.viewport(390,844);
  await c.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
- await c.evaluate('document.querySelector(".signature").focus();document.activeElement.blur()');
- await delay(1500);
- const tap=await point('.contact-canvas');
- await c.evaluate('document.querySelector(".contact-canvas").scrollIntoView({block:"center",behavior:"instant"})');
+ for(const [width,height] of [[320,568],[360,640],[375,667],[430,932],[768,1024],[568,320],[844,390],[932,430],[390,844]]){
+  await c.send('Emulation.setDeviceMetricsOverride',{width,height,mobile:true,deviceScaleFactor:1});
+  await c.navigate(base);
+  await c.evaluate('document.fonts.ready.then(()=>true)');
+  check('All work and project links visible without scrolling '+width+'x'+height,await c.evaluate(`(()=>{
+   const main=document.querySelector('main');
+   const bottom=Math.min(main.getBoundingClientRect().bottom,document.querySelector('.persistent-contact').getBoundingClientRect().top);
+   const links=[...document.querySelectorAll('.index-section a')];
+   return links.length===8 && main.scrollTop===0 && main.scrollWidth<=main.clientWidth && links.every(link=>{
+    const r=link.getBoundingClientRect();
+    return r.width>0 && r.height>0 && r.top>=0 && r.bottom<=bottom &&
+      link.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+   });
+  })()`));
+ }
  const touchPoint=await point('.contact-canvas');
  await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touchPoint]});await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await c.wait('!!document.querySelector(".is-ready")');
