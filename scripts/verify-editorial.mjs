@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import photoLibrary from '../src/data/photoLibrary.js';
+import { otherProjects, projects } from '../src/data/projects.js';
 import { writeFile } from 'node:fs/promises';
 import { connect } from './cdp.mjs';
 const c=await connect();
@@ -88,7 +89,12 @@ try{
   check('Dedicated detail route '+route,await c.evaluate('document.querySelector("h1").textContent.includes('+JSON.stringify(heading)+')'));
   check('Detail responsive '+route,await c.evaluate('document.documentElement.scrollWidth<=innerWidth+1'));
  }
- check('Secondary projects have no per-project links or demos',await c.evaluate('document.querySelectorAll(".secondary-project").length===5 && !document.querySelector(".secondary-project a,.secondary-project button,.project-demo")'));
+ const secondary = [...projects.filter(p=>p.stage==='planned'), ...otherProjects];
+ const repositories = secondary.map(p=>p.github).filter(Boolean).sort();
+ check('Secondary projects keep the supplied repository links and have no demos',
+   await c.evaluate('document.querySelectorAll(".secondary-project").length')===secondary.length &&
+   !await c.evaluate('!!document.querySelector(".secondary-project button,.project-demo")') &&
+   JSON.stringify(await c.evaluate('[...document.querySelectorAll(".secondary-project a")].map(a=>a.href).sort()'))===JSON.stringify(repositories));
  await c.navigate(base+'/experience/td-securities');
  check('All three TD internships and original bullets reused',await c.evaluate('document.querySelectorAll(".role-detail").length===3 && document.body.textContent.includes("237%") && document.body.textContent.includes("$200,000")'));
  await c.viewport(1440,1000);await c.screenshot('.qa/editorial-td.png',true);

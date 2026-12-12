@@ -6,28 +6,41 @@ import { selectContactPhotos } from '../data/contactSheet';
 const photos = selectContactPhotos();
 const assemblyDuration = 850;
 const waveDelay = 50;
+// Print centre (%), rotation, width (%), height/width and stacking order.
 const placements = [
-  [9,7,-12,1.05],[40,2,8,.85],[72,10,-5,1.05],[1,36,6,.95],
-  [34,28,-9,1.2],[67,37,12,1.08],[13,64,-6,.9],[45,65,7,1.1],
-  [78,71,-8,.9],[55,48,-4,.95],[20,46,10,.84],[75,51,5,.9],
-  [100,-10,-7,.62],[60,75,-4,.84],[-115,22,7,.6],[5,75,6,.8],
-  [95,100,-9,.65],[75,35,-8,.82],
-  [3,17,-6,.8],[62,82,9,.8],
+  [47, 46, -6, 37, 1.11, 20], [44, 82, -7, 34, .76, 17],
+  [23, 51, -7, 27, 1, 3], [20, 64, 9, 31, 1.06, 19],
+  [71, 26, 10, 31, 1.2, 16], [26, 24, -13, 36, .92, 15],
+  [79, 45, -8, 25, .9, 4], [77, 64, 8, 37, .86, 18],
+  [33, 37, 7, 28, 1.1, 6], [69, 75, 17, 27, 1, 7],
+  [34, 62, -15, 31, .8, 5], [47, 23, 5, 27, .87, 10],
+  [61, 45, 10, 27, 1, 2], [63, 47, -8, 25, 1.15, 8],
+  [27, 26, 4, 25, 1, 1], [28, 73, -14, 26, 1, 9],
+  [72, 60, -17, 27, 1, 1], [52, 67, 15, 30, .82, 11],
+  [16, 42, -7, 23, 1.12, 12], [83, 49, -7, 24, 1.04, 13],
 ];
 const roaming = {
-  2: [-87,-7,-13,.68], 6: [-55,48,9,.7], 10: [-114,105,-8,.6],
-  12: [100,-10,-7,.62], 14: [-115,22,7,.6], 16: [95,100,-9,.65],
+  2: [4, 51, -11], 6: [45, 9, 12], 10: [5, 91, -8],
+  12: [95, 27, 9], 14: [5, 9, 8], 16: [93, 87, -9],
 };
+
+function printPosition(index, size, bounds) {
+  const [x, y, tilt, width, ratio] = placements[index];
+  const free = window.innerWidth >= 1000 && roaming[index];
+  const spread = Math.min(size.width, size.height * 1.08);
+  const scale = (free ? Math.min(86, window.innerWidth * .054) : spread * width / 100) / 100;
+  const cx = free ? window.innerWidth * free[0] / 100 - bounds.left : size.width / 2 + (x - 50) * spread / 100;
+  const cy = free ? window.innerHeight * free[1] / 100 - bounds.top : size.height * y / 100;
+  return new DOMMatrix().translate(cx, cy).rotate(free ? free[2] : tilt).scale(scale).translate(-50, -50 * ratio).toString();
+}
 function setDriftBounds(tile, frame, drift, canvas) {
   const matrix = new DOMMatrix(tile.style.transform), inverse = matrix.inverse();
   const width = parseFloat(frame.style.width), height = parseFloat(frame.style.height);
   const bounds = canvas.getBoundingClientRect();
-  const wide = window.innerWidth >= 1000;
+  const wide = tile.classList.contains('contact-tile--roaming');
   const area = wide ? {left:0,top:0,right:window.innerWidth,bottom:window.innerHeight} : bounds;
-  const rawX = parseFloat(drift.style.getPropertyValue('--drift-x'));
-  const rawY = parseFloat(drift.style.getPropertyValue('--drift-y'));
-  const desiredX = wide ? rawX : Math.sign(rawX)*15;
-  const desiredY = wide ? rawY : Math.sign(rawY)*12;
+  const desiredX = parseFloat(drift.style.getPropertyValue('--drift-x'));
+  const desiredY = parseFloat(drift.style.getPropertyValue('--drift-y'));
   const fit = (x,y) => {
     const translated = matrix.translate(x,y);
     const corners = [[0,0],[width,0],[0,height],[width,height]].map(([px,py])=>translated.transformPoint({x:px,y:py}));
@@ -77,7 +90,8 @@ export default function HomeCollage() {
     const compact = assembled || reduced;
     const cols = Math.ceil(Math.sqrt(photos.length));
     const rows = Math.ceil(photos.length / cols);
-    const sheet = size.width * .63;
+    const sheet = Math.min(size.width * .64, size.height * 1.06);
+    const bounds = board.current.getBoundingClientRect();
     const cell = sheet / cols;
     const gap = Math.max(3,size.width * .007);
     const waveCount = cols + rows - 2;
@@ -86,13 +100,10 @@ export default function HomeCollage() {
     tiles.current.forEach((tile,index) => {
       if (!tile) return;
       const col = index % cols, row = Math.floor(index / cols);
-      const placement = (window.innerWidth >= 1000 && roaming[index]) || placements[index] || [8+(index*31)%72,4+(index*23)%74,(index%2?1:-1)*7,.9];
-      const [x,y,angle,scale] = placement;
-      const base = size.width * .25 * scale;
       const transform = compact
         ? `translate3d(${(size.width-sheet)/2+col*cell}px,${(size.height-rows*cell)/2+row*cell}px,0) rotate(0deg) scale(${(cell-gap)/100})`
-        : manualTransforms.current[index] || `translate3d(${size.width*x/100}px,${size.height*y/100}px,0) rotate(${angle}deg) scale(${base/100})`;
-      const frameSize = {width:!compact && index%3===2?'75px':'100px',height:!compact && index%3===1?'70px':'100px'};
+        : manualTransforms.current[index] || printPosition(index, size, bounds);
+      const frameSize = {width:'100px',height:compact ? '100px' : placements[index][4] * 100 + 'px'};
       const drift = tile.querySelector('.contact-drift');
       const frame = tile.querySelector('.contact-frame');
       // Preserve the visible position, including drift, on interrupted assembly.
@@ -122,9 +133,10 @@ export default function HomeCollage() {
   const movePhoto = (index,x,y) => {
     const tile = tiles.current[index];
     const matrix = new DOMMatrix(tile.style.transform);
-    const canvas = board.current.getBoundingClientRect(), bounds = tile.getBoundingClientRect();
-    x = Math.max(-canvas.left+10,Math.min(window.innerWidth-canvas.left-bounds.width-10,x));
-    y = Math.max(-canvas.top+10,Math.min(window.innerHeight-canvas.top-bounds.height-10,y));
+    const bounds = tile.querySelector('.contact-frame').getBoundingClientRect();
+    const left = bounds.left - matrix.e, top = bounds.top - matrix.f;
+    x = Math.max(10-left,Math.min(window.innerWidth-left-bounds.width-10,x));
+    y = Math.max(10-top,Math.min(window.innerHeight-top-bounds.height-10,y));
     matrix.e = x; matrix.f = y;
     tile.style.transform = matrix.toString();
     manualTransforms.current[index] = tile.style.transform;
@@ -178,8 +190,8 @@ export default function HomeCollage() {
   const renderPhoto = (photo,index) => {
     const movable = window.innerWidth >= 1000 && Boolean(roaming[index]);
     const info=images[photo.src],variants=info?.variants||[];
-    return <span className={'contact-tile'+(movable?' contact-tile--roaming':'')+(draggingIndex===index?' is-dragging':'')+(selectedPhoto===index?' is-selected':'')}
-      key={photo.src} ref={node=>{tiles.current[index]=node;}} style={{zIndex:movable?1:index+1}}
+    return <span className={'contact-tile'+(index===0?' contact-tile--portrait':'')+(movable?' contact-tile--roaming':'')+(draggingIndex===index?' is-dragging':'')+(selectedPhoto===index?' is-selected':'')}
+      key={photo.src} ref={node=>{tiles.current[index]=node;}} style={{zIndex:movable?1:placements[index][5]}}
       role={movable?'button':undefined} tabIndex={movable&&!assembled&&!reduced?0:undefined}
       aria-label={movable?'Move photograph: '+photo.alt:undefined} aria-describedby={movable?'photo-drag-help':undefined}
       onPointerDown={movable?event=>beginDrag(event,index):undefined}
@@ -190,8 +202,13 @@ export default function HomeCollage() {
         if(steps[event.key]){event.preventDefault();const matrix=new DOMMatrix(tiles.current[index].style.transform);movePhoto(index,matrix.e+steps[event.key][0],matrix.f+steps[event.key][1]);}
         if(event.key==='Enter'||event.key===' '){event.preventDefault();board.current.focus();setAssembled(true);}
       }:undefined}>
-      <span className="contact-drift" style={{animationDuration:(8+index%5*1.25)+'s',animationDelay:(-index*2.1)+'s','--drift-x':(index%2?-1:1)*(roaming[index]?160:30+index%3*15)+'px','--drift-y':(index%3?-1:1)*(roaming[index]?140:25+index%4*8)+'px'}}>
-        <span className="contact-frame"><img src={variants[0]?.src||photo.src} srcSet={variants.map(v=>`${v.src} ${v.width}w`).join(", ")} sizes="(max-width: 700px) 120px, 180px" width="100" height="100" alt="" draggable="false" decoding="async" loading="eager" onError={event=>{if(event.currentTarget.dataset.originalFallback)return;event.currentTarget.dataset.originalFallback='true';event.currentTarget.src=photo.src;}}/></span>
+      <span className="contact-drift" style={{
+        animationDuration: (8+index%5*1.25)+'s',
+        animationDelay: (-index*2.1)+'s',
+        '--drift-x': (movable ? (roaming[index][0] < 10 ? 32 : -76) : (index%2?-1:1)*(6+index%3*3))+'px',
+        '--drift-y': (movable ? (roaming[index][1] < 35 ? 170 : -170) : (index%3?-1:1)*(5+index%4*2))+'px',
+      }}>
+        <span className="contact-frame"><img src={variants[0]?.src||photo.src} srcSet={variants.map(v=>`${v.src} ${v.width}w`).join(", ")} sizes="(max-width: 700px) 135px, 215px" width="100" height="100" alt="" draggable="false" decoding="async" loading="eager" onError={event=>{if(event.currentTarget.dataset.originalFallback)return;event.currentTarget.dataset.originalFallback='true';event.currentTarget.srcset='';event.currentTarget.src=photo.src;}}/></span>
       </span>
     </span>;
   };
@@ -207,9 +224,22 @@ export default function HomeCollage() {
       onFocus={()=>setAssembled(true)} onBlur={()=>setAssembled(false)}
       onClick={event=>{if(firstTouch.current){event.preventDefault();firstTouch.current=false;setAssembled(true);}}}>
       {photos.map((photo,index)=>wide&&roaming[index]?null:renderPhoto(photo,index))}
+      <svg className="print-rays" viewBox="0 0 65 62" aria-hidden="true">
+        <path d="M12 36 2 12M27 29Q31 17 36 3M39 42Q49 33 62 30"/>
+      </svg>
       <span className="contact-overlay">More About Me <span aria-hidden="true">&#8599;</span></span>
     </Link>
     {wide&&photos.map((photo,index)=>roaming[index]?renderPhoto(photo,index):null)}
-    <div className="contact-caption"><Link className="contact-explore" to="/more-about-me">More About Me <span aria-hidden="true">&#8599;</span></Link><span className="touch-caption">{assembled||reduced?"Tap the contact sheet to explore":"Tap to arrange the photographs"}</span><button onClick={()=>setPaused(value=>!value)} aria-pressed={paused}>{paused?'Resume motion':'Pause motion'}</button></div>
+    <div className="contact-caption">
+      <Link className="contact-explore" to="/more-about-me">
+        <svg aria-hidden="true" viewBox="0 0 79 66"><path d="M74 59C45 65 6 47 14 7M3 25Q9 13 14 6L28 20"/></svg>
+        More About Me <span aria-hidden="true">&#8599;</span>
+      </Link>
+      <span className="touch-caption">{assembled||reduced?"Tap the contact sheet to explore":"Tap to arrange the photographs"}</span>
+      <button onClick={()=>setPaused(value=>!value)} aria-pressed={paused}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d={paused?'M4 2 14 8 4 14Z':'M4 2h2.6v12H4zM10 2h2.6v12H10z'}/></svg>
+        {paused?'Resume motion':'Pause motion'}
+      </button>
+    </div>
   </div>;
 }
